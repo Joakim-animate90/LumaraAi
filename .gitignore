@@ -1,0 +1,30 @@
+# Env / secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Go
+*.test
+*.out
+/apps/api/bin/
+/apps/worker/bin/
+vendor/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+.turbo/
+.pnpm-store/
+
+# Editor
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Coverage
+coverage/
+*.coverage

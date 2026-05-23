@@ -1,0 +1,113 @@
+# LumaraAI — full local stack
+# Bring up with: docker compose up -d
+#
+# After first start, run migrations:
+#   make migrate-up
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lumara
+      POSTGRES_PASSWORD: lumara
+      POSTGRES_DB: lumara
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumara -d lumara"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    image: migrate/migrate:v4.17.0
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./infra/migrations:/migrations
+    command:
+      [
+        "-path", "/migrations",
+        "-database", "postgres://lumara:lumara@postgres:5432/lumara?sslmode=disable",
+        "up",
+      ]
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://lumara:lumara@postgres:5432/lumara?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      APP_PORT: "8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "/app/api", "-version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/worker.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://lumara:lumara@postgres:5432/lumara?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      APP_PORT: "8081"
+    ports:
+      - "8081:8081"
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+      NEXT_PUBLIC_APP_NAME: LumaraAI
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  redisdata:
