@@ -13,6 +13,7 @@ import {
   Moon,
   Monitor,
   Plus,
+  Target,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
@@ -66,6 +67,7 @@ export function CommandPalette({
         <CommandGroup heading="Navigate">
           <CommandItem onSelect={go("/dashboard")}><Home /> Overview</CommandItem>
           <CommandItem onSelect={go("/resumes")}><FileText /> Resumes</CommandItem>
+          <CommandItem onSelect={go("/tailor")}><Target /> Tailor to a job</CommandItem>
           <CommandItem onSelect={go("/linkedin")}><Linkedin /> LinkedIn</CommandItem>
           <CommandItem onSelect={go("/interview")}><MessagesSquare /> Interview</CommandItem>
           <CommandItem onSelect={go("/billing")}><CreditCard /> Billing</CommandItem>

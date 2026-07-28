@@ -29,8 +29,8 @@ type InterviewQA struct {
 }
 
 type InterviewOutput struct {
-	Questions []InterviewQA `json:"questions"`
-	TipsForUser []string `json:"tips_for_user"`
+	Questions   []InterviewQA `json:"questions"`
+	TipsForUser []string      `json:"tips_for_user"`
 }
 
 const interviewSystem = `You are LumaraAI's interview preparation engine.

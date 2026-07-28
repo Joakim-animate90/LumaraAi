@@ -42,7 +42,7 @@ func NewGoogle(clientID, clientSecret, redirect string) Provider {
 	}}
 }
 
-func (g *googleProvider) Name() string         { return "google" }
+func (g *googleProvider) Name() string           { return "google" }
 func (g *googleProvider) Config() *oauth2.Config { return g.cfg }
 
 func (g *googleProvider) FetchProfile(ctx context.Context, t *oauth2.Token) (*Profile, error) {

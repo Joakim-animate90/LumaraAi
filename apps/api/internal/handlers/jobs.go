@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -214,31 +213,5 @@ func (h *JobsHandler) List(w http.ResponseWriter, r *http.Request) {
 // ─── shared enqueue path ──────────────────────────────────────────────
 
 func (h *JobsHandler) enqueue(w http.ResponseWriter, r *http.Request, userID uuid.UUID, jobType string, input map[string]any) {
-	idem := strings.TrimSpace(r.Header.Get("idempotency-key"))
-	j, fresh, err := h.Jobs.Create(r.Context(), userID, jobType, input, idem)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "internal", err.Error())
-		return
-	}
-	if fresh {
-		payload, _ := json.Marshal(input)
-		if _, err := h.Queue.Enqueue(r.Context(), queue.Envelope{
-			JobID:   j.ID,
-			Type:    jobType,
-			UserID:  userID,
-			Payload: payload,
-		}); err != nil {
-			// Job is durable in Postgres; the recovery sweep can re-enqueue.
-			// Surface a 500 so the client knows to retry rather than poll forever.
-			_ = h.Jobs.MarkFailed(r.Context(), j.ID, "enqueue: "+err.Error(), false)
-			httpx.Error(w, http.StatusInternalServerError, "enqueue_failed", err.Error())
-			return
-		}
-	}
-	httpx.JSON(w, http.StatusAccepted, map[string]any{
-		"job_id":      j.ID,
-		"status":      j.Status,
-		"replayed":    !fresh,
-		"poll":        "/v1/jobs/" + j.ID.String(),
-	})
+	enqueueJob(w, r, h.Jobs, h.Queue, userID, jobType, input, nil)
 }

@@ -1,0 +1,41 @@
+# Keep the build context small and hermetic.
+#
+# Without this, `COPY apps/web/ ./` overwrites the node_modules the image just
+# installed with whatever is on the developer's machine — including native
+# binaries compiled against a different Node version. Builds then differ
+# between laptops and CI, which is the worst kind of bug to chase.
+
+# ─── Dependencies and build output (rebuilt inside the image) ─────────
+node_modules
+**/node_modules
+.next
+**/.next
+out
+**/out
+dist
+**/dist
+
+# ─── Secrets — mounted at runtime, never baked into an image ──────────
+.env
+.env.*
+!.env.example
+infra/secrets
+
+# ─── VCS and tooling ─────────────────────────────────────────────────
+.git
+.gitignore
+.github
+**/.DS_Store
+*.log
+npm-debug.log*
+
+# ─── Editor / local state ────────────────────────────────────────────
+.vscode
+.idea
+.claude
+
+# ─── Docs and local-only assets ──────────────────────────────────────
+docs
+README.md
+*.md
+!apps/web/README.md

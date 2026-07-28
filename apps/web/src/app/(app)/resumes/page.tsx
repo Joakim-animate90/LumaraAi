@@ -1,9 +1,12 @@
 "use client";
+import * as React from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FileText, Plus, MoreHorizontal, Trash2 } from "lucide-react";
+import { Download, FileText, Plus, MoreHorizontal, Trash2, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import { PageHeader, PageShell } from "@/components/app/page-header";
+import { ResumeUploadDialog } from "@/components/app/resume-upload";
+import { useExportResume } from "@/lib/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,22 +26,34 @@ export default function ResumesPage() {
   const { data, isLoading } = useResumes();
   const create = useCreateResume();
   const del = useDeleteResume();
+  const [uploadOpen, setUploadOpen] = React.useState(false);
 
   async function createNew() {
-    const r = await create.mutateAsync({ title: "Untitled resume" });
-    router.push(`/resumes/${r.id}`);
+    try {
+      const r = await create.mutateAsync({ title: "Untitled resume" });
+      router.push(`/resumes/${r.id}`);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not create resume");
+    }
   }
 
   return (
     <PageShell>
+      <ResumeUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
       <PageHeader
         title="Resumes"
         description="Maintain tailored variants per role. Edit live, optimize on demand."
         actions={
-          <Button onClick={createNew} loading={create.isPending}>
-            <Plus />
-            New resume
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setUploadOpen(true)}>
+              <Upload />
+              Import PDF
+            </Button>
+            <Button onClick={createNew} loading={create.isPending}>
+              <Plus />
+              New resume
+            </Button>
+          </div>
         }
       />
 
@@ -53,12 +68,18 @@ export default function ResumesPage() {
           <EmptyState
             icon={<FileText className="h-5 w-5" />}
             title="No resumes yet"
-            description="Start from scratch or paste in your existing resume. We'll handle the formatting."
+            description="Import an existing PDF and we'll convert it to the standard format, or start from scratch."
             action={
-              <Button onClick={createNew} loading={create.isPending}>
-                <Plus />
-                Create your first resume
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button onClick={() => setUploadOpen(true)}>
+                  <Upload />
+                  Import a PDF
+                </Button>
+                <Button variant="outline" onClick={createNew} loading={create.isPending}>
+                  <Plus />
+                  Start from scratch
+                </Button>
+              </div>
             }
           />
         ) : (
@@ -77,9 +98,14 @@ export default function ResumesPage() {
                         <FileText className="h-4 w-4" />
                       </div>
                       <ResumeMenu
+                        resumeId={r.id}
                         onDelete={async () => {
-                          await del.mutateAsync(r.id);
-                          toast.success("Resume deleted");
+                          try {
+                            await del.mutateAsync(r.id);
+                            toast.success("Resume deleted");
+                          } catch (e: any) {
+                            toast.error(e?.message ?? "Could not delete resume");
+                          }
                         }}
                       />
                     </div>
@@ -113,7 +139,18 @@ export default function ResumesPage() {
   );
 }
 
-function ResumeMenu({ onDelete }: { onDelete: () => void }) {
+function ResumeMenu({ resumeId, onDelete }: { resumeId: string; onDelete: () => void }) {
+  const exportResume = useExportResume();
+
+  async function download(format: "pdf" | "docx" | "txt") {
+    try {
+      await exportResume.mutateAsync({ id: resumeId, format });
+      toast.success(`Downloaded as ${format.toUpperCase()}`);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Download failed");
+    }
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild onClick={(e) => e.preventDefault()}>
@@ -128,6 +165,18 @@ function ResumeMenu({ onDelete }: { onDelete: () => void }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {(["pdf", "docx", "txt"] as const).map((f) => (
+          <DropdownMenuItem
+            key={f}
+            onSelect={(e) => {
+              e.preventDefault();
+              download(f);
+            }}
+          >
+            <Download />
+            Download {f.toUpperCase()}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem
           onSelect={(e) => {
             e.preventDefault();

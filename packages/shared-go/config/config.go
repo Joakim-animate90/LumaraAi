@@ -20,6 +20,11 @@ type Config struct {
 	DatabaseURL string
 	RedisURL    string
 
+	// MetricsToken guards /metrics when set. Scrapers present it as a bearer
+	// token. Empty leaves the endpoint open, which is only safe when it is not
+	// reachable from the internet.
+	MetricsToken string
+
 	JWT     JWTConfig
 	OAuth   OAuthConfig
 	AI      AIConfig
@@ -48,11 +53,11 @@ type OAuthConfig struct {
 }
 
 type AIConfig struct {
-	OpenAIKey     string
-	AnthropicKey  string
-	ResumeProv    string
-	LinkedInProv  string
-	InterviewProv string
+	OpenAIKey      string
+	AnthropicKey   string
+	ResumeProv     string
+	LinkedInProv   string
+	InterviewProv  string
 	AnthropicModel string
 	OpenAIModel    string
 }
@@ -86,6 +91,7 @@ func Load() (*Config, error) {
 		PublicWebURL: getEnv("PUBLIC_WEB_URL", "http://localhost:3000"),
 		DatabaseURL:  os.Getenv("DATABASE_URL"),
 		RedisURL:     os.Getenv("REDIS_URL"),
+		MetricsToken: os.Getenv("METRICS_TOKEN"),
 		JWT: JWTConfig{
 			PrivateKeyPath: os.Getenv("JWT_PRIVATE_KEY_PATH"),
 			PublicKeyPath:  os.Getenv("JWT_PUBLIC_KEY_PATH"),

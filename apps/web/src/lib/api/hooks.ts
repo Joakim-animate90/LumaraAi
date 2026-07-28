@@ -1,15 +1,21 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "./client";
+import { apiDownload, apiFetch, apiUpload } from "./client";
 import type {
   AIJob,
+  ATSAnalysis,
+  ExportFormat,
+  ImportResponse,
+  ImportResult,
   InterviewOutput,
   JobEnvelope,
   LinkedAccount,
   LinkedInOptimizationOutput,
   Resume,
+  ResumeAnalysis,
   ResumeContent,
   ResumeOptimizationOutput,
+  TailorResult,
   User,
 } from "./types";
 
@@ -167,6 +173,158 @@ export function useCheckout() {
     onSuccess: ({ url }) => {
       if (url) window.location.href = url;
     },
+  });
+}
+
+// ─── Resume Intelligence ──────────────────────────────────────────────
+
+/**
+ * Waits for a queued job to finish and returns its output.
+ *
+ * Every AI endpoint is async, so each caller would otherwise write its own
+ * poll loop. Centralizing it also centralizes the failure handling: a job that
+ * dies must reject rather than poll forever, and an aborted request (the user
+ * navigating away) must stop polling.
+ */
+export async function waitForJob<T>(
+  jobId: string,
+  opts: { signal?: AbortSignal; intervalMs?: number; timeoutMs?: number } = {},
+): Promise<T> {
+  const interval = opts.intervalMs ?? 1500;
+  const timeout = opts.timeoutMs ?? 4 * 60 * 1000;
+  const startedAt = Date.now();
+
+  for (;;) {
+    if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (Date.now() - startedAt > timeout) {
+      throw new Error("This is taking longer than expected. Check back in a moment.");
+    }
+
+    await new Promise((r) => setTimeout(r, interval));
+    if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+
+    const res = await apiFetch<{ job: AIJob; output?: T }>(`/v1/jobs/${jobId}`);
+    if (res.job.status === "completed") {
+      if (res.output === undefined) throw new Error("The job finished but returned no result.");
+      return res.output;
+    }
+    if (["failed", "dead"].includes(res.job.status)) {
+      throw new Error(res.job.error || "The job failed. Please try again.");
+    }
+  }
+}
+
+/** Uploads a document and waits for the import to finish. */
+export function useImportResume() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      file: File;
+      title?: string;
+      optimize?: boolean;
+      targetRole?: string;
+      signal?: AbortSignal;
+    }) => {
+      const form = new FormData();
+      form.append("file", input.file);
+      if (input.title) form.append("title", input.title);
+      if (input.optimize) form.append("optimize", "true");
+      if (input.targetRole) form.append("target_role", input.targetRole);
+
+      const started = await apiUpload<ImportResponse>("/v1/resumes/import", form);
+      const output = await waitForJob<ImportResult>(started.job_id, { signal: input.signal });
+      return { ...output, resume_id: output.resume_id || started.resume_id, document: started.document };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["resumes"] }),
+  });
+}
+
+/** Tailors a résumé to a job description and waits for the result. */
+export function useTailorResume() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      resumeId?: string;
+      resume?: ResumeContent;
+      jobDescription: string;
+      targetRole?: string;
+      targetCompany?: string;
+      save?: boolean;
+      saveAs?: string;
+      signal?: AbortSignal;
+    }) => {
+      const started = await apiFetch<JobEnvelope>("/v1/ai/resume/tailor", {
+        method: "POST",
+        body: {
+          resume_id: input.resumeId,
+          resume: input.resume,
+          job_description: input.jobDescription,
+          target_role: input.targetRole,
+          target_company: input.targetCompany,
+          save: input.save,
+          save_as: input.saveAs,
+        },
+      });
+      return waitForJob<TailorResult>(started.job_id, { signal: input.signal });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["resumes"] }),
+  });
+}
+
+/**
+ * Instant ATS analysis. Runs the deterministic analyzer server-side with no
+ * provider call, so it is fast enough to refresh while the user edits.
+ */
+export function useQuickAnalysis(
+  input: { resumeId?: string; resume?: ResumeContent; jobDescription?: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["analysis", "sync", input.resumeId, input.jobDescription, input.resume],
+    queryFn: () =>
+      apiFetch<ATSAnalysis>("/v1/ai/resume/analyze", {
+        method: "POST",
+        body: {
+          resume_id: input.resumeId,
+          resume: input.resume,
+          job_description: input.jobDescription,
+          sync: true,
+        },
+      }),
+    enabled: enabled && (!!input.resumeId || !!input.resume),
+    staleTime: 30_000,
+  });
+}
+
+/** Full AI review: the model scores the résumé and writes the recommendations. */
+export function useDeepAnalysis() {
+  return useMutation({
+    mutationFn: async (input: {
+      resumeId?: string;
+      resume?: ResumeContent;
+      jobDescription?: string;
+      targetRole?: string;
+      signal?: AbortSignal;
+    }) => {
+      const started = await apiFetch<JobEnvelope>("/v1/ai/resume/analyze", {
+        method: "POST",
+        body: {
+          resume_id: input.resumeId,
+          resume: input.resume,
+          job_description: input.jobDescription,
+          target_role: input.targetRole,
+        },
+      });
+      return waitForJob<ResumeAnalysis>(started.job_id, { signal: input.signal });
+    },
+  });
+}
+
+/** Downloads a résumé as PDF, DOCX, or plain text. */
+export function useExportResume() {
+  return useMutation({
+    mutationFn: ({ id, format }: { id: string; format: ExportFormat }) =>
+      apiDownload(`/v1/resumes/${id}/export?format=${format}`, `resume.${format}`),
   });
 }
 

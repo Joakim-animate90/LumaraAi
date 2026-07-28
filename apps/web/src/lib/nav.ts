@@ -5,6 +5,7 @@ import {
   MessagesSquare,
   CreditCard,
   Settings,
+  Target,
   User2,
   type LucideIcon,
 } from "lucide-react";
@@ -19,6 +20,7 @@ export type NavItem = {
 export const NAV: NavItem[] = [
   { href: "/dashboard", label: "Overview", icon: Home, group: "main" },
   { href: "/resumes", label: "Resumes", icon: FileText, group: "main" },
+  { href: "/tailor", label: "Tailor to a job", icon: Target, group: "main" },
   { href: "/linkedin", label: "LinkedIn", icon: Linkedin, group: "main" },
   { href: "/interview", label: "Interview", icon: MessagesSquare, group: "main" },
   { href: "/billing", label: "Billing", icon: CreditCard, group: "account" },

@@ -8,11 +8,133 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import type { ResumeOptimizationOutput } from "@/lib/api/types";
+import { Separator } from "@/components/ui/separator";
+import { ScoreDial } from "./ats-report";
+import { useDeepAnalysis, useQuickAnalysis } from "@/lib/api/hooks";
+import type { ResumeAnalysis, ResumeOptimizationOutput } from "@/lib/api/types";
 
 export type Improvement = ResumeOptimizationOutput["improvements"][number];
 
+/**
+ * Live ATS score for the résumé being edited.
+ *
+ * The instant read uses the server's synchronous analyzer — no provider call,
+ * so it refreshes cheaply as the user edits. The deep review is opt-in because
+ * it costs a model call and counts against quota.
+ */
+function LiveScore({
+  resumeId,
+  jobDescription,
+}: {
+  resumeId: string;
+  jobDescription: string;
+}) {
+  const quick = useQuickAnalysis({
+    resumeId,
+    jobDescription: jobDescription.trim() || undefined,
+  });
+  const deepMutation = useDeepAnalysis();
+  const [deep, setDeep] = React.useState<ResumeAnalysis | null>(null);
+
+  async function runDeep() {
+    try {
+      const out = await deepMutation.mutateAsync({
+        resumeId,
+        jobDescription: jobDescription.trim() || undefined,
+      });
+      setDeep(out);
+    } catch {
+      /* the mutation surfaces its own error state below */
+    }
+  }
+
+  const shown = deep ?? quick.data;
+
+  if (quick.isLoading && !shown) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Scoring…
+      </div>
+    );
+  }
+  if (!shown) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Save some content to see your ATS score.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col items-center">
+        <ScoreDial score={shown.atsScore} size={112} />
+        <p className="mt-2 text-2xs text-muted-foreground">
+          {deep ? "Full AI review" : "Instant estimate"}
+          {!jobDescription.trim() && " · add a job description for a sharper score"}
+        </p>
+      </div>
+
+      {deep?.scoreRationale && (
+        <p className="rounded-lg border border-border bg-background p-3 text-xs leading-relaxed">
+          {deep.scoreRationale}
+        </p>
+      )}
+
+      <div className="space-y-2">
+        {(
+          [
+            ["Keywords", shown.breakdown.keywordMatch],
+            ["Completeness", shown.breakdown.completeness],
+            ["Formatting", shown.breakdown.formatting],
+            ["Content", shown.breakdown.contentQuality],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="flex items-center gap-2 text-xs">
+            <span className="w-24 shrink-0 text-muted-foreground">{label}</span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
+            </div>
+            <span className="w-7 text-right font-mono tabular-nums">{value}</span>
+          </div>
+        ))}
+      </div>
+
+      {shown.formattingIssues.length > 0 && (
+        <>
+          <Separator />
+          <div>
+            <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+              Fix these
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed">
+              {shown.formattingIssues.slice(0, 5).map((i, idx) => (
+                <li key={`${i.code}-${idx}`} className="text-foreground/90">
+                  · {i.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+
+      {!deep && (
+        <Button
+          onClick={runDeep}
+          loading={deepMutation.isPending}
+          variant="outline"
+          className="w-full"
+        >
+          {!deepMutation.isPending && <Sparkles />}
+          {deepMutation.isPending ? "Reviewing…" : "Run full AI review"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function AICopilot({
+  resumeId,
   targetRole,
   setTargetRole,
   targetCompany,
@@ -24,6 +146,7 @@ export function AICopilot({
   improvements,
   missingKeywords,
 }: {
+  resumeId: string;
   targetRole: string;
   setTargetRole: (v: string) => void;
   targetCompany: string;
@@ -51,10 +174,11 @@ export function AICopilot({
 
       <Tabs defaultValue="target" className="flex flex-1 flex-col">
         <div className="border-b border-border px-5 pt-3">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="target">Target</TabsTrigger>
+            <TabsTrigger value="score">Score</TabsTrigger>
             <TabsTrigger value="suggestions">
-              Suggestions
+              Ideas
               {improvements.length > 0 && (
                 <Badge variant="primary" className="ml-2">
                   {improvements.length}
@@ -63,6 +187,10 @@ export function AICopilot({
             </TabsTrigger>
           </TabsList>
         </div>
+
+        <TabsContent value="score" className="flex-1 overflow-y-auto px-5 py-5">
+          <LiveScore resumeId={resumeId} jobDescription={jobDescription} />
+        </TabsContent>
 
         <TabsContent value="target" className="flex-1 px-5 py-5">
           <div className="space-y-4">

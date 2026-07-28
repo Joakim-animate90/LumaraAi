@@ -11,25 +11,26 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimid "github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
+	apiauth "github.com/lumara-ai/lumara/apps/api/internal/auth"
 	"github.com/lumara-ai/lumara/apps/api/internal/billing"
 	"github.com/lumara-ai/lumara/apps/api/internal/handlers"
-	"github.com/lumara-ai/lumara/apps/api/internal/middleware"
 	"github.com/lumara-ai/lumara/apps/api/internal/oauth"
 	"github.com/lumara-ai/lumara/apps/api/internal/quota"
 	"github.com/lumara-ai/lumara/apps/api/internal/repo"
 	"github.com/lumara-ai/lumara/packages/shared-go/auth"
 	"github.com/lumara-ai/lumara/packages/shared-go/config"
 	"github.com/lumara-ai/lumara/packages/shared-go/db"
+	"github.com/lumara-ai/lumara/packages/shared-go/docparse"
 	"github.com/lumara-ai/lumara/packages/shared-go/logging"
 	"github.com/lumara-ai/lumara/packages/shared-go/queue"
 	"github.com/lumara-ai/lumara/packages/shared-go/ratelimit"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
+	// Must run first: the container healthcheck invokes this same binary, and
+	// falling through to normal startup would boot a second server.
+	runSelfCheckIfRequested()
+
 	cfg := config.MustLoad()
 	log := logging.New("api", cfg.AppEnv)
 	ctx := context.Background()
@@ -95,82 +96,55 @@ func main() {
 		Signer:   signer,
 		Pepper:   pepper,
 	}
-	resumeH := &handlers.ResumesHandler{Repo: resumes}
+	// Document parsing. OCR is opt-in and degrades to unavailable when the
+	// binaries are absent, so a deployment without tesseract still boots and
+	// simply reports that scanned PDFs cannot be read.
+	var parserOpts []docparse.Option
+	if os.Getenv("OCR_ENABLED") == "true" {
+		if ocr := docparse.NewTesseractOCR(); ocr.Available() {
+			parserOpts = append(parserOpts, docparse.WithOCR(ocr))
+			log.Info().Msg("OCR enabled (tesseract)")
+		} else {
+			log.Warn().Msg("OCR_ENABLED set but tesseract/pdftoppm not found — scanned PDFs will be rejected")
+		}
+	}
+	parser := docparse.NewParser(parserOpts...)
+
+	intelH := &handlers.ResumeIntelHandler{
+		Jobs: jobs, Resumes: resumes, Queue: q, Quota: quotas, Parser: parser,
+	}
+	resumeH := &handlers.ResumesHandler{Repo: resumes, Intel: intelH}
 	jobsH := &handlers.JobsHandler{Jobs: jobs, Resumes: resumes, Queue: q, Quota: quotas}
 	billingH := &handlers.BillingHandler{Cfg: cfg, DB: database.Pool, Stripe: stripe, Users: users}
 
 	// ─── router ──────────────────────────────────────────────────
-	r := chi.NewRouter()
-	r.Use(chimid.Recoverer)
-	r.Use(middleware.RequestID)
-	r.Use(middleware.Logger(log))
-	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{cfg.PublicWebURL},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"authorization", "content-type", "idempotency-key", "x-request-id"},
-		ExposedHeaders:   []string{"x-request-id"},
-		AllowCredentials: true,
-		MaxAge:           300,
-	}))
+	revocations := apiauth.NewRevocations(q.Redis(), cfg.JWT.AccessTTL)
+	authH.Revocations = revocations
 
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		c, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if err := database.Ping(c); err != nil {
-			http.Error(w, "db down", http.StatusServiceUnavailable)
-			return
-		}
-		if err := q.Redis().Ping(c).Err(); err != nil {
-			http.Error(w, "redis down", http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("ok"))
-	})
-	r.Handle("/metrics", promhttp.Handler())
+	if cfg.MetricsToken == "" && cfg.IsProd() {
+		log.Warn().Msg("METRICS_TOKEN is unset — /metrics is publicly readable")
+	}
 
-	r.Route("/v1", func(r chi.Router) {
-		// ─── public ──────────────────────────────────────────
-		r.Use(middleware.RateLimit(rl, 120))
-
-		r.Get("/auth/{provider}/start", authH.Start)
-		r.Get("/auth/{provider}/callback", authH.Callback)
-		r.Post("/auth/refresh", authH.Refresh)
-		r.Post("/auth/logout", authH.Logout)
-
-		// Webhooks: NOT behind JWT — signed by provider.
-		r.Post("/billing/webhook/stripe", billingH.StripeWebhook)
-
-		// ─── authenticated ───────────────────────────────────
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.RequireAuth(signer))
-			r.Use(middleware.RateLimit(rl, 60))
-
-			r.Get("/me", authH.Me)
-			r.Patch("/me", authH.UpdateMe)
-			r.Delete("/me", authH.DeleteMe)
-			r.Get("/me/providers", authH.MyProviders)
-
-			r.Route("/resumes", func(r chi.Router) {
-				r.Post("/", resumeH.Create)
-				r.Get("/", resumeH.List)
-				r.Get("/{id}", resumeH.Get)
-				r.Put("/{id}", resumeH.Update)
-				r.Delete("/{id}", resumeH.Delete)
-			})
-
-			r.Route("/ai", func(r chi.Router) {
-				r.Post("/resume/generate", jobsH.GenerateResume)
-				r.Post("/resume/optimize", jobsH.OptimizeResume)
-				r.Post("/linkedin/optimize", jobsH.OptimizeLinkedIn)
-				r.Post("/interview/generate", jobsH.GenerateInterview)
-			})
-
-			r.Get("/jobs", jobsH.List)
-			r.Get("/jobs/{id}", jobsH.Get)
-
-			r.Post("/billing/checkout", billingH.Checkout)
-		})
+	r := newRouter(routerDeps{
+		Cfg:     cfg,
+		Log:     log,
+		Signer:  signer,
+		Limiter: rl,
+		Revoked: revocations,
+		Auth:    authH,
+		Resumes: resumeH,
+		Jobs:    jobsH,
+		Intel:   intelH,
+		Billing: billingH,
+		Ready: func(c context.Context) error {
+			if err := database.Ping(c); err != nil {
+				return fmt.Errorf("db down: %w", err)
+			}
+			if err := q.Redis().Ping(c).Err(); err != nil {
+				return fmt.Errorf("redis down: %w", err)
+			}
+			return nil
+		},
 	})
 
 	srv := &http.Server{

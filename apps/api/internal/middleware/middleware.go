@@ -3,6 +3,8 @@
 package middleware
 
 import (
+	"context"
+	"crypto/subtle"
 	"net/http"
 	"strings"
 	"time"
@@ -55,8 +57,20 @@ func (s *statusWriter) WriteHeader(c int) {
 	s.ResponseWriter.WriteHeader(c)
 }
 
+// RevocationChecker reports whether a user's outstanding access tokens have
+// been revoked — on account deletion or a forced global sign-out.
+//
+// Access tokens are stateless and self-validating, so without this a token
+// stays usable for the remainder of its TTL after the account is deleted.
+// Implementations must be fast and fail open: an outage in the revocation
+// store must not lock every user out of the product.
+type RevocationChecker interface {
+	IsRevoked(ctx context.Context, userID uuid.UUID, issuedAt time.Time) bool
+}
+
 // RequireAuth validates the bearer token and injects the user into context.
-func RequireAuth(s *auth.Signer) func(http.Handler) http.Handler {
+// revoked may be nil, which disables the revocation check.
+func RequireAuth(s *auth.Signer, revoked RevocationChecker) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := r.Header.Get("authorization")
@@ -70,6 +84,21 @@ func RequireAuth(s *auth.Signer) func(http.Handler) http.Handler {
 				httpx.Error(w, http.StatusUnauthorized, "bad_token", "invalid token")
 				return
 			}
+
+			// A signature-valid token can still be dead: the account may have
+			// been deleted since it was issued.
+			if revoked != nil {
+				issued := time.Time{}
+				if claims.IssuedAt != nil {
+					issued = claims.IssuedAt.Time
+				}
+				if revoked.IsRevoked(r.Context(), claims.UserID, issued) {
+					httpx.Error(w, http.StatusUnauthorized, "token_revoked",
+						"this session is no longer valid")
+					return
+				}
+			}
+
 			ctx := httpx.WithUser(r.Context(), httpx.AuthUser{
 				ID:    claims.UserID,
 				Email: claims.Email,
@@ -77,6 +106,27 @@ func RequireAuth(s *auth.Signer) func(http.Handler) http.Handler {
 				Plan:  claims.Plan,
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// RequireMetricsToken guards the Prometheus endpoint with a static bearer
+// token. An empty token leaves the endpoint open, which is appropriate when it
+// is bound to a private network; main warns when that happens in production.
+func RequireMetricsToken(token string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if token == "" {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got := strings.TrimPrefix(r.Header.Get("authorization"), "Bearer ")
+			// Constant-time compare: a naive == leaks the token byte by byte
+			// to anyone who can measure response timing.
+			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+				httpx.Error(w, http.StatusUnauthorized, "unauthorized", "metrics require a valid token")
+				return
+			}
+			next.ServeHTTP(w, r)
 		})
 	}
 }

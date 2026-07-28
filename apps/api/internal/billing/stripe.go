@@ -86,8 +86,8 @@ func (s *Stripe) HandleWebhook(ctx context.Context, sigHeader string, body []byt
 		return nil, err
 	}
 	var env struct {
-		ID   string          `json:"id"`
-		Type string          `json:"type"`
+		ID   string `json:"id"`
+		Type string `json:"type"`
 		Data struct {
 			Object json.RawMessage `json:"object"`
 		} `json:"data"`

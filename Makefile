@@ -1,6 +1,15 @@
 .PHONY: help up down logs migrate-up migrate-down keys api-run worker-run web-run test lint
 
+# Connecting from the host (psql, local `go run`).
 DB_URL ?= postgres://lumara:lumara@localhost:5432/lumara?sslmode=disable
+
+# Connecting from inside the compose network, where Postgres resolves by
+# service name. Kept as its own variable rather than rewritten from DB_URL:
+# Make's `$(VAR:pattern=replacement)` drops whatever `%` matched unless the
+# replacement also contains `%`, which silently truncated this URL to
+# "postgres://lumara:lumara@postgres" — no port, no database, and no
+# sslmode=disable, so every migration failed with "SSL is not enabled".
+COMPOSE_DB_URL ?= postgres://lumara:lumara@postgres:5432/lumara?sslmode=disable
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -17,12 +26,17 @@ logs: ## Tail logs for all services
 migrate-up: ## Apply DB migrations
 	docker compose --profile tools run --rm migrate \
 		-path /migrations \
-		-database "$(DB_URL:postgres://lumara:lumara@localhost%=postgres://lumara:lumara@postgres)" up
+		-database "$(COMPOSE_DB_URL)" up
 
 migrate-down: ## Rollback one migration
 	docker compose --profile tools run --rm migrate \
 		-path /migrations \
-		-database "$(DB_URL:postgres://lumara:lumara@localhost%=postgres://lumara:lumara@postgres)" down 1
+		-database "$(COMPOSE_DB_URL)" down 1
+
+migrate-version: ## Show the current migration version
+	docker compose --profile tools run --rm migrate \
+		-path /migrations \
+		-database "$(COMPOSE_DB_URL)" version
 
 keys: ## Generate dev JWT keypair into infra/secrets
 	mkdir -p infra/secrets

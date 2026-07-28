@@ -16,12 +16,12 @@ type LinkedInOptimizeInput struct {
 }
 
 type LinkedInOptimizeOutput struct {
-	Headline     string   `json:"headline"`
-	About        string   `json:"about"`
-	Sections     map[string]any `json:"sections"`
-	Score        float64  `json:"score"`
-	Suggestions  []string `json:"suggestions"`
-	KeywordsAdded []string `json:"keywords_added"`
+	Headline      string         `json:"headline"`
+	About         string         `json:"about"`
+	Sections      map[string]any `json:"sections"`
+	Score         float64        `json:"score"`
+	Suggestions   []string       `json:"suggestions"`
+	KeywordsAdded []string       `json:"keywords_added"`
 }
 
 const linkedinSystem = `You are LumaraAI's LinkedIn profile optimizer.

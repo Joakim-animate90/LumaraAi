@@ -16,10 +16,10 @@ import (
 )
 
 type BillingHandler struct {
-	Cfg      *config.Config
-	DB       *pgxpool.Pool
-	Stripe   *billing.Stripe
-	Users    *repo.Users
+	Cfg    *config.Config
+	DB     *pgxpool.Pool
+	Stripe *billing.Stripe
+	Users  *repo.Users
 }
 
 type checkoutReq struct {

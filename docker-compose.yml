@@ -71,7 +71,9 @@ services:
     volumes:
       - ./infra/secrets:/run/secrets:ro
     healthcheck:
-      test: ["CMD", "/app/api", "-version"]
+      # Probes the running server over loopback. The image is distroless, so
+      # the binary is the only tool available to do this — see selfcheck.go.
+      test: ["CMD", "/app/api", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3

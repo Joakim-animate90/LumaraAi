@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -12,6 +13,9 @@ import (
 
 type ResumesHandler struct {
 	Repo *repo.Resumes
+	// Intel handles the multipart upload branch of Create. Optional: when nil,
+	// POST /v1/resumes serves JSON only and rejects uploads with a clear error.
+	Intel *ResumeIntelHandler
 }
 
 type createResumeReq struct {
@@ -19,7 +23,25 @@ type createResumeReq struct {
 	Content map[string]any `json:"content"`
 }
 
+// Create makes a résumé, either from a JSON body (the original behaviour) or
+// from an uploaded PDF.
+//
+// Backward compatibility: a JSON request takes exactly the path it always did.
+// The multipart branch is only entered when the client sends
+// multipart/form-data, so existing clients are unaffected.
 func (h *ResumesHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.Header.Get("content-type"), "multipart/form-data") {
+		if h.Intel == nil {
+			httpx.Error(w, http.StatusUnsupportedMediaType, "upload_unavailable",
+				"Document upload is not enabled on this deployment.")
+			return
+		}
+		// Delegate so upload has one implementation, reachable from both
+		// POST /v1/resumes and POST /v1/resumes/import.
+		h.Intel.ImportResume(w, r)
+		return
+	}
+
 	u := httpx.MustUser(r)
 	var body createResumeReq
 	if err := httpx.DecodeJSON(r, &body); err != nil {

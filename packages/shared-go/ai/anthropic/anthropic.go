@@ -37,11 +37,11 @@ type message struct {
 }
 
 type request struct {
-	Model     string    `json:"model"`
-	System    string    `json:"system,omitempty"`
-	Messages  []message `json:"messages"`
-	MaxTokens int       `json:"max_tokens"`
-	Temperature *float64 `json:"temperature,omitempty"`
+	Model       string    `json:"model"`
+	System      string    `json:"system,omitempty"`
+	Messages    []message `json:"messages"`
+	MaxTokens   int       `json:"max_tokens"`
+	Temperature *float64  `json:"temperature,omitempty"`
 }
 
 type response struct {
@@ -57,8 +57,8 @@ type response struct {
 }
 
 type apiError struct {
-	Type    string `json:"type"`
-	Error   struct {
+	Type  string `json:"type"`
+	Error struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
 	} `json:"error"`

@@ -85,11 +85,18 @@ func main() {
 		}
 	}
 
+	resumeProvider, resumeModel := providerOf(cfg.AI.ResumeProv), modelFor(cfg, cfg.AI.ResumeProv)
+
 	reg := handler.New()
-	reg.Register("resume_optimization", handler.ResumeOptimize(providerOf(cfg.AI.ResumeProv), modelFor(cfg, cfg.AI.ResumeProv)))
-	reg.Register("resume_generation", handler.ResumeGenerate(providerOf(cfg.AI.ResumeProv), modelFor(cfg, cfg.AI.ResumeProv)))
+	reg.Register("resume_optimization", handler.ResumeOptimize(resumeProvider, resumeModel))
+	reg.Register("resume_generation", handler.ResumeGenerate(resumeProvider, resumeModel))
 	reg.Register("linkedin_optimization", handler.LinkedInOptimize(providerOf(cfg.AI.LinkedInProv), modelFor(cfg, cfg.AI.LinkedInProv)))
 	reg.Register("interview_generation", handler.InterviewGenerate(providerOf(cfg.AI.InterviewProv), modelFor(cfg, cfg.AI.InterviewProv)))
+
+	// Resume Intelligence: document import, JD tailoring, and ATS analysis.
+	reg.Register("resume_import", handler.ResumeImport(resumeProvider, resumeModel))
+	reg.Register("resume_tailor", handler.ResumeTailor(resumeProvider, resumeModel))
+	reg.Register("resume_analysis", handler.ResumeAnalysis(resumeProvider, resumeModel))
 
 	// ─── metrics endpoint ─────────────────────────────────────────
 	mux := http.NewServeMux()

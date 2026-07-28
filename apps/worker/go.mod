@@ -1,6 +1,6 @@
 module github.com/lumara-ai/lumara/apps/worker
 
-go 1.22
+go 1.24.1
 
 replace github.com/lumara-ai/lumara/packages/shared-go => ../../packages/shared-go
 

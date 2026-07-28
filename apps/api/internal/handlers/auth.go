@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	apiauth "github.com/lumara-ai/lumara/apps/api/internal/auth"
 	"github.com/lumara-ai/lumara/apps/api/internal/httpx"
 	"github.com/lumara-ai/lumara/apps/api/internal/oauth"
 	"github.com/lumara-ai/lumara/apps/api/internal/repo"
@@ -21,12 +22,16 @@ import (
 const refreshCookie = "lumara_refresh"
 
 type AuthHandler struct {
-	Cfg       *config.Config
-	OAuth     *oauth.Registry
-	Users     *repo.Users
-	Sessions  *repo.Sessions
-	Signer    *auth.Signer
-	Pepper    []byte
+	Cfg      *config.Config
+	OAuth    *oauth.Registry
+	Users    *repo.Users
+	Sessions *repo.Sessions
+	Signer   *auth.Signer
+	Pepper   []byte
+	// Revocations kills outstanding access tokens on account deletion.
+	// Optional: when nil, deletion still revokes refresh tokens, but an access
+	// token remains usable until it expires.
+	Revocations *apiauth.Revocations
 }
 
 // Start: GET /v1/auth/{provider}/start?return_to=…
@@ -227,6 +232,18 @@ func (h *AuthHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = h.Sessions.RevokeAllForUser(r.Context(), u.ID)
+
+	// Refresh tokens are now dead, but the caller still holds a signed access
+	// token that would keep working until it expires. Kill it explicitly —
+	// otherwise "delete my account" leaves a usable session behind.
+	if h.Revocations != nil {
+		if err := h.Revocations.RevokeAllBefore(r.Context(), u.ID); err != nil {
+			log := logging.From(r.Context())
+			log.Error().Err(err).
+				Str("user_id", u.ID.String()).
+				Msg("account deleted but access-token revocation failed")
+		}
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: refreshCookie, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: h.Cfg.IsProd(), SameSite: http.SameSiteLaxMode,

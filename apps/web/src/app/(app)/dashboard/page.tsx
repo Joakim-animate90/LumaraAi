@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowRight, FileText, Linkedin, MessagesSquare, Sparkles } from "lucide-react";
+import { ArrowRight, FileText, MessagesSquare, Sparkles, Target } from "lucide-react";
 import { PageHeader, PageShell } from "@/components/app/page-header";
 import { ScoreCard } from "@/components/app/score-card";
 import { JobRow } from "@/components/app/job-row";
@@ -66,14 +66,14 @@ export default function DashboardPage() {
         <ActionCard
           href="/resumes"
           icon={<FileText className="h-4 w-4" />}
-          title="Optimize a resume"
-          body="Rewrite for the ATS in under 60 seconds."
+          title="Import or edit a resume"
+          body="Upload a PDF and we'll standardize it automatically."
         />
         <ActionCard
-          href="/linkedin"
-          icon={<Linkedin className="h-4 w-4" />}
-          title="Polish LinkedIn"
-          body="Headline & About rewritten for recruiter search."
+          href="/tailor"
+          icon={<Target className="h-4 w-4" />}
+          title="Tailor to a job"
+          body="Match your resume to a posting, truthfully."
         />
         <ActionCard
           href="/interview"

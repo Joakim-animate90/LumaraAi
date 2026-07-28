@@ -14,17 +14,17 @@ import (
 // ─── Resume optimization ──────────────────────────────────────────────
 
 type ResumeOptimizeInput struct {
-	Resume       map[string]any `json:"resume"`
-	TargetRole   string         `json:"target_role"`
-	TargetCompany string        `json:"target_company,omitempty"`
-	JobDescription string       `json:"job_description,omitempty"`
+	Resume         map[string]any `json:"resume"`
+	TargetRole     string         `json:"target_role"`
+	TargetCompany  string         `json:"target_company,omitempty"`
+	JobDescription string         `json:"job_description,omitempty"`
 }
 
 type ResumeOptimizeOutput struct {
-	OptimizedResume map[string]any   `json:"optimized_resume"`
-	ATSScore        float64          `json:"ats_score"`
-	Improvements    []ResumeChange   `json:"improvements"`
-	MissingKeywords []string         `json:"missing_keywords"`
+	OptimizedResume map[string]any `json:"optimized_resume"`
+	ATSScore        float64        `json:"ats_score"`
+	Improvements    []ResumeChange `json:"improvements"`
+	MissingKeywords []string       `json:"missing_keywords"`
 }
 
 type ResumeChange struct {

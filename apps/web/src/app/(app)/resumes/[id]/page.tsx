@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { AICopilot, type Improvement } from "@/components/app/ai-copilot";
+import { DownloadMenu } from "@/components/app/download-menu";
 import {
   useEnqueueResumeOptimize,
   useResume,
@@ -121,6 +122,7 @@ export default function ResumeEditorPage() {
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col">
       <EditorTopbar
+        resumeId={id}
         title={title}
         onTitleChange={(v) => {
           setTitle(v);
@@ -145,6 +147,7 @@ export default function ResumeEditorPage() {
 
         <div className="hidden h-full overflow-hidden lg:block">
           <AICopilot
+            resumeId={id}
             targetRole={targetRole}
             setTargetRole={setTargetRole}
             targetCompany={targetCompany}
@@ -163,12 +166,14 @@ export default function ResumeEditorPage() {
 }
 
 function EditorTopbar({
+  resumeId,
   title,
   onTitleChange,
   atsScore,
   saving,
   onBack,
 }: {
+  resumeId: string;
   title: string;
   onTitleChange: (v: string) => void;
   atsScore: number | null;
@@ -176,7 +181,7 @@ function EditorTopbar({
   onBack: () => void;
 }) {
   return (
-    <div className="flex h-14 items-center justify-between border-b border-border bg-background px-4 lg:px-6">
+    <div className="flex h-14 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">
       <div className="flex min-w-0 items-center gap-2">
         <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back">
           <ChevronLeft className="h-4 w-4" />
@@ -184,17 +189,18 @@ function EditorTopbar({
         <input
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
+          aria-label="Resume title"
           className="min-w-0 max-w-md truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium outline-none focus:border-border focus:bg-card"
         />
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         {atsScore != null && (
           <div className="hidden items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs sm:flex">
             <span className="text-muted-foreground">ATS</span>
-            <span className="font-mono font-semibold">{atsScore}</span>
+            <span className="font-mono font-semibold">{Math.round(atsScore)}</span>
           </div>
         )}
-        <span className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
+        <span className="hidden items-center gap-1.5 text-2xs text-muted-foreground sm:inline-flex">
           {saving ? (
             <>
               <Loader2 className="h-3 w-3 animate-spin" /> Saving
@@ -205,6 +211,7 @@ function EditorTopbar({
             </>
           )}
         </span>
+        <DownloadMenu resumeId={resumeId} size="sm" />
       </div>
     </div>
   );
