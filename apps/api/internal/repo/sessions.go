@@ -106,3 +106,10 @@ func (r *Sessions) Revoke(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.Exec(ctx, `UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1`, id)
 	return err
 }
+
+// RevokeAllForUser kills every live session, e.g. on account deletion.
+func (r *Sessions) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.db.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID)
+	return err
+}

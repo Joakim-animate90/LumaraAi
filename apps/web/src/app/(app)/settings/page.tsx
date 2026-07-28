@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { PageHeader, PageShell } from "@/components/app/page-header";
@@ -25,11 +26,42 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useDeleteAccount } from "@/lib/api/hooks";
+import { setAccessToken } from "@/lib/api/client";
+import { applyDensity, readPref, writePref, type Density } from "@/lib/prefs";
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
+  const router = useRouter();
+  const deleteAccount = useDeleteAccount();
+
+  const [density, setDensity] = React.useState<Density>("comfortable");
   const [emailUpdates, setEmailUpdates] = React.useState(true);
   const [productNews, setProductNews] = React.useState(false);
+
+  // Hydrate persisted preferences on mount.
+  React.useEffect(() => {
+    setDensity(readPref<Density>("density", "comfortable"));
+    setEmailUpdates(readPref("email_updates", true));
+    setProductNews(readPref("product_news", false));
+  }, []);
+
+  function changeDensity(d: Density) {
+    setDensity(d);
+    writePref("density", d);
+    applyDensity(d);
+  }
+
+  async function onDeleteAccount() {
+    try {
+      await deleteAccount.mutateAsync();
+      setAccessToken(null);
+      toast.success("Your account has been deleted");
+      router.push("/");
+    } catch (e: any) {
+      toast.error(e.message ?? "Could not delete account");
+    }
+  }
 
   return (
     <PageShell>
@@ -57,7 +89,7 @@ export default function SettingsPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Density</Label>
-              <Select defaultValue="comfortable">
+              <Select value={density} onValueChange={(v) => changeDensity(v as Density)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -80,42 +112,21 @@ export default function SettingsPage() {
               title="Job completion emails"
               description="Get an email when an AI job finishes."
               checked={emailUpdates}
-              onChange={setEmailUpdates}
+              onChange={(v) => {
+                setEmailUpdates(v);
+                writePref("email_updates", v);
+              }}
             />
             <Separator />
             <NotificationRow
               title="Product news"
               description="Occasional updates about new features. Roughly once a month."
               checked={productNews}
-              onChange={setProductNews}
+              onChange={(v) => {
+                setProductNews(v);
+                writePref("product_news", v);
+              }}
             />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>AI providers</CardTitle>
-            <CardDescription>Pick which model powers each engine.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-3">
-            {[
-              { label: "Resume", id: "resume" },
-              { label: "LinkedIn", id: "linkedin" },
-              { label: "Interview", id: "interview" },
-            ].map((row) => (
-              <div key={row.id} className="space-y-1.5">
-                <Label>{row.label}</Label>
-                <Select defaultValue="anthropic">
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="anthropic">Claude (Anthropic)</SelectItem>
-                    <SelectItem value="openai">GPT-4o (OpenAI)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ))}
           </CardContent>
         </Card>
 
@@ -140,7 +151,8 @@ export default function SettingsPage() {
                   <DialogHeader>
                     <DialogTitle>Delete your account?</DialogTitle>
                     <DialogDescription>
-                      This is permanent. Resumes, AI history, and subscriptions will be removed.
+                      This is permanent. Resumes, AI history, and subscriptions will be removed,
+                      and you will be signed out everywhere.
                     </DialogDescription>
                   </DialogHeader>
                   <DialogFooter>
@@ -149,7 +161,8 @@ export default function SettingsPage() {
                     </DialogClose>
                     <Button
                       variant="destructive"
-                      onClick={() => toast.error("Not implemented in this build")}
+                      loading={deleteAccount.isPending}
+                      onClick={onDeleteAccount}
                     >
                       Yes, delete everything
                     </Button>

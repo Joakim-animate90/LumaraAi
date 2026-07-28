@@ -87,6 +87,12 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Compact density: everything is rem-based, so scaling the root tightens
+     the whole app without per-component overrides. */
+  html[data-density="compact"] {
+    font-size: 93.75%;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1, "cv11" 1;

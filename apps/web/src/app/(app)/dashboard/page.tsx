@@ -16,6 +16,15 @@ export default function DashboardPage() {
 
   const firstName = user?.display_name?.split(" ")[0];
 
+  const scored = (resumes ?? []).filter((r) => r.ats_score != null);
+  const bestAts = scored.length
+    ? Math.round(Math.max(...scored.map((r) => r.ats_score as number)))
+    : null;
+  const completed = (jobs ?? []).filter((j) => j.status === "completed").length;
+  const inFlight = (jobs ?? []).filter((j) =>
+    ["queued", "processing", "retrying"].includes(j.status),
+  ).length;
+
   return (
     <PageShell>
       <PageHeader
@@ -24,9 +33,33 @@ export default function DashboardPage() {
       />
 
       <div className="mt-7 grid gap-4 md:grid-cols-3">
-        <ScoreCard label="Resume readiness" value={87} delta="+12" hint="Versus last week" />
-        <ScoreCard label="LinkedIn discoverability" value={74} delta="+5" />
-        <ScoreCard label="Interview fluency" value={66} delta="+18" />
+        {bestAts != null ? (
+          <ScoreCard
+            label="Resume readiness"
+            value={bestAts}
+            hint="Best ATS score across your resumes"
+          />
+        ) : (
+          <StatCard
+            label="Resume readiness"
+            value="—"
+            hint="Run an optimization to get your first ATS score"
+          />
+        )}
+        <StatCard
+          label="Resumes"
+          value={resumes ? String(resumes.length) : "—"}
+          hint="Tailored variants you're maintaining"
+        />
+        <StatCard
+          label="AI runs"
+          value={jobs ? String(jobs.length) : "—"}
+          hint={
+            jobs
+              ? `${completed} completed${inFlight ? ` · ${inFlight} in flight` : ""}`
+              : "Recent background work"
+          }
+        />
       </div>
 
       <div className="mt-8 grid gap-4 lg:grid-cols-3">
@@ -55,14 +88,8 @@ export default function DashboardPage() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Recent AI work</CardTitle>
-              <CardDescription>Updates within the last 30 days.</CardDescription>
+              <CardDescription>Your latest background runs, newest first.</CardDescription>
             </div>
-            <Link
-              href="/resumes"
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              View all
-            </Link>
           </CardHeader>
           <CardContent className="px-0">
             {jobsLoading ? (
@@ -138,6 +165,18 @@ export default function DashboardPage() {
         </Card>
       </div>
     </PageShell>
+  );
+}
+
+function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <Card className="p-5">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <div className="mt-2 flex items-baseline gap-1">
+        <span className="font-mono text-3xl font-semibold tracking-tight">{value}</span>
+      </div>
+      {hint && <p className="mt-3 text-2xs text-muted-foreground">{hint}</p>}
+    </Card>
   );
 }
 

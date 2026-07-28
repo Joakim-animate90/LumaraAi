@@ -15,6 +15,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { toast } from "sonner";
 import {
   CommandDialog,
   CommandEmpty,
@@ -23,8 +24,8 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-  CommandShortcut,
 } from "@/components/ui/command";
+import { useCreateResume } from "@/lib/api/hooks";
 
 export function CommandPalette({
   open,
@@ -35,10 +36,21 @@ export function CommandPalette({
 }) {
   const router = useRouter();
   const { setTheme } = useTheme();
+  const create = useCreateResume();
   const go = (href: string) => () => {
     onOpenChange(false);
     router.push(href);
   };
+
+  async function newResume() {
+    onOpenChange(false);
+    try {
+      const r = await create.mutateAsync({ title: "Untitled resume" });
+      router.push(`/resumes/${r.id}`);
+    } catch (e: any) {
+      toast.error(e.message ?? "Could not create resume");
+    }
+  }
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
@@ -46,8 +58,8 @@ export function CommandPalette({
       <CommandList>
         <CommandEmpty>No results.</CommandEmpty>
         <CommandGroup heading="Quick actions">
-          <CommandItem onSelect={go("/resumes/new")}>
-            <Plus /> New resume <CommandShortcut>⌘N</CommandShortcut>
+          <CommandItem onSelect={newResume}>
+            <Plus /> New resume
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />

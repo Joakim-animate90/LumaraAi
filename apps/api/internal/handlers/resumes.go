@@ -67,6 +67,7 @@ func (h *ResumesHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateResumeReq struct {
+	Title    *string        `json:"title,omitempty"`
 	Content  map[string]any `json:"content"`
 	ATSScore *float64       `json:"ats_score,omitempty"`
 }
@@ -88,7 +89,7 @@ func (h *ResumesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "bad_json", "invalid body")
 		return
 	}
-	if err := h.Repo.UpdateContent(r.Context(), id, body.Content, body.ATSScore); err != nil {
+	if err := h.Repo.UpdateContent(r.Context(), id, body.Title, body.Content, body.ATSScore); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}

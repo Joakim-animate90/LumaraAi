@@ -1,10 +1,15 @@
 "use client";
+import * as React from "react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "./theme-provider";
 import { QueryProvider } from "./query-provider";
+import { initDensity } from "@/lib/prefs";
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  React.useEffect(() => {
+    initDensity();
+  }, []);
   return (
     <ThemeProvider>
       <QueryProvider>

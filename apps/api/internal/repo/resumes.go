@@ -75,11 +75,21 @@ func (r *Resumes) ListForUser(ctx context.Context, userID uuid.UUID) ([]Resume, 
 	return out, rows.Err()
 }
 
-func (r *Resumes) UpdateContent(ctx context.Context, id uuid.UUID, content any, atsScore *float64) error {
-	raw, _ := json.Marshal(content)
+// UpdateContent patches a resume. Nil title/content/atsScore leave the
+// existing value untouched, so callers can rename without resending content.
+func (r *Resumes) UpdateContent(ctx context.Context, id uuid.UUID, title *string, content map[string]any, atsScore *float64) error {
+	var raw []byte
+	if content != nil {
+		raw, _ = json.Marshal(content)
+	}
 	_, err := r.db.Exec(ctx,
-		`UPDATE resumes SET content=$2, ats_score=COALESCE($3, ats_score) WHERE id=$1`,
-		id, raw, atsScore)
+		`UPDATE resumes SET
+		   title      = COALESCE(NULLIF($2, ''), title),
+		   content    = COALESCE($3, content),
+		   ats_score  = COALESCE($4, ats_score),
+		   updated_at = now()
+		 WHERE id=$1`,
+		id, title, raw, atsScore)
 	return err
 }
 

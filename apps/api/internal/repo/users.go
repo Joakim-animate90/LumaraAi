@@ -109,6 +109,45 @@ func (r *Users) UpsertFromOAuth(ctx context.Context, provider, sub, email, name,
 	return u, created, nil
 }
 
+// UpdateProfile changes the user-editable fields and returns the fresh row.
+func (r *Users) UpdateProfile(ctx context.Context, id uuid.UUID, displayName string) (*User, error) {
+	_, err := r.db.Exec(ctx,
+		`UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1 AND deleted_at IS NULL`,
+		id, displayName)
+	if err != nil {
+		return nil, err
+	}
+	return r.ByID(ctx, id)
+}
+
+// Providers lists the OAuth identities linked to a user.
+func (r *Users) Providers(ctx context.Context, id uuid.UUID) ([]OAuthAccount, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT provider::text, provider_sub, COALESCE(email::text,''), COALESCE(scope,''), expires_at
+		   FROM oauth_accounts WHERE user_id=$1 ORDER BY provider`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OAuthAccount{}
+	for rows.Next() {
+		var a OAuthAccount
+		if err := rows.Scan(&a.Provider, &a.ProviderSub, &a.Email, &a.Scope, &a.ExpiresAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// SoftDelete marks the account deleted. Rows cascade on hard delete later;
+// soft delete keeps billing history intact while locking the user out.
+func (r *Users) SoftDelete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.Exec(ctx,
+		`UPDATE users SET deleted_at=now(), updated_at=now() WHERE id=$1 AND deleted_at IS NULL`, id)
+	return err
+}
+
 // SetPlan changes a user's plan tier. Called by the billing reducer.
 func (r *Users) SetPlan(ctx context.Context, id uuid.UUID, plan string) error {
 	_, err := r.db.Exec(ctx, `UPDATE users SET plan=$2::plan_tier WHERE id=$1`, id, plan)

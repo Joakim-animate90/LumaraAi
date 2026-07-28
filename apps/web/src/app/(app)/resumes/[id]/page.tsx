@@ -53,14 +53,18 @@ export default function ResumeEditorPage() {
     const t = setTimeout(async () => {
       setSaving(true);
       try {
-        await update.mutateAsync({ content: draft, ats_score: atsScore ?? undefined });
+        await update.mutateAsync({
+          title: title.trim() || undefined,
+          content: draft,
+          ats_score: atsScore ?? undefined,
+        });
       } finally {
         setSaving(false);
         setDirty(false);
       }
     }, 900);
     return () => clearTimeout(t);
-  }, [dirty, draft, atsScore, id]);
+  }, [dirty, draft, title, atsScore, id]);
 
   function patch<K extends keyof ResumeContent>(key: K, value: ResumeContent[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -120,7 +124,7 @@ export default function ResumeEditorPage() {
         title={title}
         onTitleChange={(v) => {
           setTitle(v);
-          // We don't ship rename to API in this UI to keep scope tight; could be added.
+          setDirty(true);
         }}
         atsScore={atsScore}
         saving={saving}

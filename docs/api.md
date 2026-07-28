@@ -39,6 +39,25 @@ GET /v1/me
 → 200 { "id": "…", "email": "…", "display_name": "…", "plan": "free" }
 ```
 
+### Update profile
+```http
+PATCH /v1/me
+{ "display_name": "Ada Lovelace" }
+→ 200 { ...updated user }
+```
+
+### Linked OAuth providers
+```http
+GET /v1/me/providers
+→ 200 { "providers": [ { "provider": "google", "email": "…" } ] }
+```
+
+### Delete account
+```http
+DELETE /v1/me            # soft-deletes the account, revokes all sessions
+→ 204
+```
+
 ## Resumes (CRUD)
 
 ```http
@@ -48,7 +67,8 @@ Content-Type: application/json
 
 GET    /v1/resumes
 GET    /v1/resumes/{id}
-PUT    /v1/resumes/{id}                  # { "content": {...}, "ats_score": 87 }
+PUT    /v1/resumes/{id}                  # { "title": "…", "content": {...}, "ats_score": 87 }
+                                         # all fields optional; omitted fields are kept
 DELETE /v1/resumes/{id}
 ```
 

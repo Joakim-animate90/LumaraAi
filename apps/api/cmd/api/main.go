@@ -147,6 +147,9 @@ func main() {
 			r.Use(middleware.RateLimit(rl, 60))
 
 			r.Get("/me", authH.Me)
+			r.Patch("/me", authH.UpdateMe)
+			r.Delete("/me", authH.DeleteMe)
+			r.Get("/me/providers", authH.MyProviders)
 
 			r.Route("/resumes", func(r chi.Router) {
 				r.Post("/", resumeH.Create)

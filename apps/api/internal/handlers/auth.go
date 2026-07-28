@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -176,6 +177,61 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, user)
+}
+
+type updateMeReq struct {
+	DisplayName string `json:"display_name"`
+}
+
+// UpdateMe: PATCH /v1/me — updates user-editable profile fields.
+func (h *AuthHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	u := httpx.MustUser(r)
+	var body updateMeReq
+	if err := httpx.DecodeJSON(r, &body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "bad_json", "invalid body")
+		return
+	}
+	name := strings.TrimSpace(body.DisplayName)
+	if name == "" {
+		httpx.Error(w, http.StatusBadRequest, "missing_fields", "display_name required")
+		return
+	}
+	if len(name) > 120 {
+		httpx.Error(w, http.StatusBadRequest, "too_long", "display_name too long")
+		return
+	}
+	user, err := h.Users.UpdateProfile(r.Context(), u.ID, name)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, user)
+}
+
+// MyProviders: GET /v1/me/providers — OAuth identities linked to this account.
+func (h *AuthHandler) MyProviders(w http.ResponseWriter, r *http.Request) {
+	u := httpx.MustUser(r)
+	accounts, err := h.Users.Providers(r.Context(), u.ID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"providers": accounts})
+}
+
+// DeleteMe: DELETE /v1/me — soft-deletes the account and revokes all sessions.
+func (h *AuthHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
+	u := httpx.MustUser(r)
+	if err := h.Users.SoftDelete(r.Context(), u.ID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
+	_ = h.Sessions.RevokeAllForUser(r.Context(), u.ID)
+	http.SetCookie(w, &http.Cookie{
+		Name: refreshCookie, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: h.Cfg.IsProd(), SameSite: http.SameSiteLaxMode,
+	})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────

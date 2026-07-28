@@ -10,6 +10,16 @@ export interface User {
   created_at: string;
 }
 
+export type OAuthProvider = "google" | "github" | "linkedin";
+
+export interface LinkedAccount {
+  provider: OAuthProvider;
+  provider_sub: string;
+  email: string;
+  scope: string;
+  expires_at?: string;
+}
+
 export interface Resume {
   id: string;
   user_id: string;

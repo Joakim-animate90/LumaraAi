@@ -22,7 +22,7 @@ export function Hero() {
           className="mx-auto max-w-3xl text-center"
         >
           <Link
-            href="#changelog"
+            href="#how"
             className="inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
           >
             <span className="relative inline-flex h-1.5 w-1.5">

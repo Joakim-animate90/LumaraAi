@@ -5,6 +5,7 @@ import type {
   AIJob,
   InterviewOutput,
   JobEnvelope,
+  LinkedAccount,
   LinkedInOptimizationOutput,
   Resume,
   ResumeContent,
@@ -19,6 +20,32 @@ export const useMe = () =>
     queryFn: () => apiFetch<User>("/v1/me"),
     retry: false,
   });
+
+export function useUpdateMe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { display_name: string }) =>
+      apiFetch<User>("/v1/me", { method: "PATCH", body: patch }),
+    onSuccess: (user) => qc.setQueryData(["me"], user),
+  });
+}
+
+export const useLinkedAccounts = () =>
+  useQuery({
+    queryKey: ["me", "providers"],
+    queryFn: () =>
+      apiFetch<{ providers: LinkedAccount[] }>("/v1/me/providers").then(
+        (r) => r.providers ?? [],
+      ),
+  });
+
+export function useDeleteAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiFetch<void>("/v1/me", { method: "DELETE" }),
+    onSuccess: () => qc.clear(),
+  });
+}
 
 // ─── Resumes ──────────────────────────────────────────────────────────
 export const useResumes = () =>
@@ -49,7 +76,7 @@ export function useCreateResume() {
 export function useUpdateResume(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (patch: { content?: ResumeContent; ats_score?: number | null }) =>
+    mutationFn: (patch: { title?: string; content?: ResumeContent; ats_score?: number | null }) =>
       apiFetch<void>(`/v1/resumes/${id}`, { method: "PUT", body: patch }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["resumes", id] });
